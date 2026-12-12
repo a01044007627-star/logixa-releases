@@ -1,0 +1,8 @@
+{
+  "version": "3.4.62",
+  "zip": "pharmacy-system-windows.zip",
+  "sha256": "cfb7b4c24324d88327fdb26d98b0c53989c091f15e802489fc24f17c1ec7eaf4",
+  "size": 25506197,
+  "mirrors": ["https://github.com/a01044007627-star/logixa-releases/releases/download/v3.4.62/pharmacy-system-windows.zip", "https://logixa-app.surge.sh/pharmacy-system-windows.zip", "https://logixa-setup.surge.sh/pharmacy-system-windows.zip"],
+  "published": "2026-12-12T18:30:19Z"
+}
