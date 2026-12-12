@@ -1,0 +1,68 @@
+name: build-installer
+
+# يبني مثبّت .exe واحد من حزمة إصدار منشورة، ويرفعه كملف على نفس الإصدار.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'رقم الإصدار (3.4.65)'
+        required: true
+        default: '3.4.65'
+      zip_url:
+        description: 'رابط ملف الـzip'
+        required: true
+        default: 'https://github.com/a01044007627-star/logixa-releases/releases/download/v3.4.65/pharmacy-system-windows.zip'
+      zip_sha256:
+        description: 'SHA-256 المتوقع'
+        required: true
+        default: '10df085be0e744fe37e289c490c421039a3774d4410da7157bcec93e15c6bdcd'
+      output_name:
+        description: 'اسم المثبّت بدون exe'
+        required: true
+        default: 'logixa-setup-365'
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: جلب السورس
+        uses: actions/checkout@v4
+
+      - name: تنزيل الحزمة والتحقق من البصمة
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -UseBasicParsing -Uri "${{ inputs.zip_url }}" -OutFile payload.zip
+          $h = (Get-FileHash payload.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne "${{ inputs.zip_sha256 }}".ToLower()) { Write-Error "بصمة مختلفة: $h"; exit 1 }
+          New-Item -ItemType Directory -Force installer\payload | Out-Null
+          Expand-Archive -Path payload.zip -DestinationPath installer\payload -Force
+          foreach ($f in @('pharmacy_system.exe','flutter_windows.dll','data\flutter_assets\AssetManifest.bin')) {
+            if (-not (Test-Path (Join-Path 'installer\payload' $f))) { Write-Error "ملف ناقص: $f"; exit 1 }
+          }
+          Write-Host "الحزمة كاملة والبصمة مطابقة: $h"
+
+      - name: تثبيت Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: بناء المثبّت
+        shell: pwsh
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          & $iscc "/DMyAppVersion=${{ inputs.version }}" "/DOutputName=${{ inputs.output_name }}" installer\logixa_setup.iss
+          if ($LASTEXITCODE -ne 0) { Write-Error "ISCC فشل: $LASTEXITCODE"; exit 1 }
+          Get-ChildItem installer\Output\*.exe | ForEach-Object { "{0} {1} bytes" -f $_.Name, $_.Length }
+
+      - name: رفع المثبّت على الإصدار
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "v${{ inputs.version }}" "installer/Output/${{ inputs.output_name }}.exe" --clobber --repo "${{ github.repository }}"
+          if ($LASTEXITCODE -ne 0) { Write-Error "رفع الملف فشل"; exit 1 }
